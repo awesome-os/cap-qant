@@ -18,11 +18,15 @@ import {
   elementwiseAdd,
   elementwiseMul,
   f32ToBf16,
+  fitCalibrationProfile,
   layerNorm,
   linear,
   maxPool2d,
   relu,
   scaledPeriodicNl,
+  applyCalibration,
+  calibrateTensor,
+  checkSensorSafety,
 } from '../src-ts/index.mts';
 import { capabilityManifest, createQantCapability } from '../src-ts/capability.mts';
 
@@ -101,4 +105,37 @@ test('bf16 conversion and scaledPeriodicNl match Gen2 hardware contract', () => 
   const out = asUint16Array(scaledPeriodicNl(u, v));
   assert.ok(Math.abs(bf16ToF32(out[0]) - 3) < 0.05); // cos(0) * 3 = 3
   assert.ok(Math.abs(bf16ToF32(out[1]) + 2) < 0.05); // cos(pi) * 2 = -2
+});
+
+test('auto-calibrate fits gain/offset/thermal drift and enforces safe rail envelope', () => {
+  const baseSensors = createQantRingClient({ backend: 'cpu-sim', capabilities: ['npu'] }).info().sensors;
+  assert.equal(checkSensorSafety(baseSensors).safe, true);
+
+  const overTemp = { ...baseSensors, tempPd1: 85.0, voltage12v: 14.0 };
+  const unsafe = checkSensorSafety(overTemp);
+  assert.equal(unsafe.safe, false);
+  assert.equal(unsafe.violations.length, 2);
+
+  // Synthetic channel: measured = 1.1 * expected + 0.2 + 0.01 * (temp - 35)
+  const samples = [
+    { expected: 0, measured: 0.2, tempC: 35 },
+    { expected: 1, measured: 1.3, tempC: 35 },
+    { expected: 2, measured: 2.4, tempC: 35 },
+    { expected: 1, measured: 1.4, tempC: 45 },
+    { expected: 2, measured: 2.5, tempC: 45 },
+  ];
+  const profile = fitCalibrationProfile(samples, 35);
+  assert.ok(Math.abs(profile.gain - 1.1) < 0.02);
+  assert.ok(Math.abs(profile.offset - 0.2) < 0.02);
+  assert.ok(Math.abs(profile.tempDriftPerC - 0.01) < 0.005);
+
+  const corrected = applyCalibration(1.3, baseSensors, profile);
+  assert.ok(Math.abs(corrected - 1.0) < 0.02);
+
+  const t = createFloat32Tensor([2], [0.2, 1.3]);
+  const cal = asFloat32Array(calibrateTensor(t, baseSensors, profile));
+  assert.ok(Math.abs(cal[0] - 0.0) < 0.02);
+  assert.ok(Math.abs(cal[1] - 1.0) < 0.02);
+
+  assert.throws(() => calibrateTensor(t, overTemp, profile), /Unsafe sensor state/);
 });
