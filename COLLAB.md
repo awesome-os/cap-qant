@@ -22,3 +22,16 @@ Technical questions and alignment points for integrating Q.ANT Gen2 / Gen2+ phot
 ## 4. Packaging, CI & Joint Maintenance
 9. **Signed Multi-OS Artifacts:** Can vendor driver binaries (if kept closed) be published as checksummed, version-pinned release artifacts (`SHA256SUMS.txt` + `*.oci.json` with SemVer-Triplets) for Linux/Windows/macOS so CI stays reproducible without manual `.so` placement?
 10. **Reference Simulator Alignment:** Should we keep `src-ts/ops.mts` + `src-ts/auto-calibrate.mts` aligned against real hardware tolerance envelopes (e.g., golden `bf16` test vectors from a live Gen2/Gen2+ board)?
+
+## 5. Practical Recommendations for the CI / ABI Pain Points in ADR-0002–0004
+Constructive patterns that eliminate the friction described in the upstream ADRs:
+
+- **Keeping private driver source out of public CI (ADR-0002):** You do not need a Rust → C `cdylib` → Rust detour to avoid secret leakage. Instead:
+  1. Keep the **ABI header pure C11** (`abi/qant_b8g_abi.h`, fixed-size structs with `_Static_assert`), versioned by magic + SemVer-Triplet.
+  2. Build the private driver in its own **separate private repo** with zero shared secrets in the public repo.
+  3. Publish **only compiled, signed release artifacts** (`SHA256SUMS.txt` + `*.oci.json`) to a release channel or private registry; public CI fetches the pinned artifact only for optional hardware-in-the-loop jobs (never exposing source or credentials to PR forks).
+  4. Use a **reusable workflow gate** (like `baseline-gate.yml`) with `permissions: contents: read`, `actions/checkout@v7`, `timeout-minutes: 15`, and step timings so public PRs stay fast and safe.
+- **Avoiding duplicate runtime symbols & manual `.so` placement (ADR-0002):** Expose a single flat C11 ring ABI (`init`, `submit`, `drain`, `close`) rather than linking two Rust `cdylib`/`staticlib` runtimes together. That removes symbol collisions and lets the host load the driver dynamically as a leaf plugin across Linux, Windows, and macOS.
+- **Replacing manual DLPack & divergent APIs (ADR-0003 / ADR-0004):** Define one canonical zero-copy buffer view (`buffer`, `byteOffset`, `dtype`, `shape`, `strides`) over shared memory. Every language binding (C, TS, Rust, or Python if still needed by a customer) becomes a thin wrapper over that exact contract — zero drift between APIs and zero manual struct mirroring bugs.
+- **Preventing silent C struct mismatch bugs (`dto.rs` comment):** Always pair every shared struct with compile-time `_Static_assert(sizeof(...) == ...)` checks (as in `abi/qant_b8g_abi.h`) and run a cross-OS build + `--selftest` matrix on every commit.
+
