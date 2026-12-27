@@ -64,3 +64,4 @@ bin/
 *.p12
 *.pfx
 credentials.json
+drivers/community/

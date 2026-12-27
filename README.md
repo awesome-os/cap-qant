@@ -1,65 +1,33 @@
-# Q.ANT native computing toolkit
+# Awesome-OS `cap-qant` (B8G Microkernel ABI & Zero-Dependency TypeScript)
 
-This library provides the official API for running workloads on Q.ANT native processing units.
+> **Apache-2.0 Modification Notice:** Forked from [`Q-ANT-GmbH/qant_native_computing_toolkit`](https://github.com/Q-ANT-GmbH/qant_native_computing_toolkit) (`latest` @ v2.5.1). Preserves `LICENSE` and `THIRD_PARTY_LICENSES.md` per Apache-2.0 §4. Modified by Awesome-OS to replace the upstream Python/NumPy/PyO3/DLPack/Rust→C→Rust `cdylib` architecture with a single C11 B8G ring ABI (`abi/qant_b8g_abi.h`) and zero-dependency TypeScript (`src-ts/`).
 
-## Installation
+## Why This Rewrite Exists
 
-### Prerequisites
+Upstream **ADR-0002** routed drivers through **Rust → C `cdylib` → Rust** to avoid leaking closed-source IP into CI and to dodge duplicate Rust symbols, while dragging in Python, NumPy, `ml-dtypes`, PyO3, maturin, manual DLPack bindings, and PyTorch for tests.
 
-If you have access to Q.ANT hardware, you must have the corresponding drivers installed.
-If you want to use the Q.ANT SDK in standalone mode on CPU, Q.ANT drivers are not required.
+Awesome-OS collapses that entire stack into **one canonical contract**:
 
-### Supported platforms
+| Layer | File | Purpose |
+| :--- | :--- | :--- |
+| **Leaf Driver ABI (C11)** | [`abi/qant_b8g_abi.h`](abi/qant_b8g_abi.h) | Fixed `0x31473842` (`B8G1`) ring layout: 64B header / 64B SQ / 32B CQ, capability bits, `QANT_OP_*`, `QANT_BACKEND_{CPU_SIM,GEN2,GEN2P}` |
+| **Zero-Copy Tensors** | [`src-ts/tensor.mts`](src-ts/tensor.mts) | `QantTensorView` over `ArrayBuffer` / `SharedArrayBuffer` (replaces NumPy & DLPack) |
+| **Reference Operators** | [`src-ts/ops.mts`](src-ts/ops.mts) | Pure TS CPU ops: `biasAdd`, `linear`, `elementwiseAdd`, `elementwiseMul`, `relu`, `layerNorm`, `maxPool2d`, `dft1d` |
+| **Capability Ring Client** | [`src-ts/ring-client.mts`](src-ts/ring-client.mts) | Capability-gated `SharedArrayBuffer` ring client (`npu`, `arena`, `clock`, `telemetry`) |
+| **Capability Facade** | [`src-ts/capability.mts`](src-ts/capability.mts) | `io.github.awesome-os.cap-qant` entrypoint |
+| **Architecture Decision** | [`doc/adr/0007-b8g-microkernel-abi-and-typescript.md`](doc/adr/0007-b8g-microkernel-abi-and-typescript.md) | Full rationale replacing ADR-0002/0003/0004/0006 |
 
-**Python:** 3.11, 3.12, 3.13 and 3.14.
+## Do You Need Python or NumPy?
 
-| Variant     | Linux x86_64 | Windows x86_64 | macOS arm64 |
-| ----------- | ------------ | -------------- | ----------- |
-| default     | ✅           | –              | –           |
-| cpu-backend | ✅           | ✅             | ✅          |
+**No.** `Float32Array` / `Float64Array` / `Uint16Array` over `SharedArrayBuffer` provide direct zero-copy linear memory views in Node 24+, browsers, and WASI — no Python interpreter, no NumPy C extensions, no PyO3/maturin wheel matrix, and no GB-sized PyTorch test dependency.
 
-Linux wheels are built on Debian 13 and tested on Debian 13 and Ubuntu 24.04.
+## Quick Start
 
-### Installation from release artifacts
+```bash
+npm test
+```
 
-You find the required files in the release section on this github repo.
-The packages come in two versions:
+## Honest Scope Note
 
-- default: Require Q.ANT drivers and hardware
-- cpu-backend: Standalone version for development without Q.ANT hardware
-
-There is one Python wheel per OS and variant, and it works with every supported Python version.
-The `cp311-abi3` tag in its file name means "Python 3.11 or newer", so pick the wheel for your OS:
-`linux_x86_64`, `win_amd64` or `macosx_..._arm64`.
-
-| Language | Installation tool |
-| -------- | ------------ |
-| Python   | Install the wheel for your OS, e.g. ``pip install qant_native_computing_toolkit-<version>-cp311-abi3-linux_x86_64.whl`` |
-| C/C++    | Install the Debian package via ``apt install ./qant_native_computing_toolkit.<version>.deb`` |
-
-### Installation from source
-
-This repository uses git submodules, which must be checked out before building. Either clone with `git clone --recurse-submodules <repo-url>`, or run `git submodule update --init --recursive` after a plain clone.
-
-| Language | Installation |
-| -------- | ------------ |
-| Python   | If you have Q.ANT hardware, install the package via ``pip install .``. If you want to use the SDK in standalone mode, ``pip install maturin`` and install the package via ``maturin develop -F cpu-backend`` |
-| C/C++    | Build the shared library with ``cargo build --release``. Pass ``-F cpu-backend`` for standalone mode. Use [create_deb.sh](src/c_bridge/packaging/create_deb.sh) to build the debian package. Then install via ``apt install ./target/deb/qant-native-computing-toolkit.<version>.deb``|
-
-Building from source needs a toolchain per language. [CONTRIBUTING.md](CONTRIBUTING.md#setting-up-a-local-development-environment) documents the full setup, including how to build and test without Q.ANT hardware.
-
-## Documentation
-
-Documentation for the latest release can be found [here](https://q-ant-gmbh.github.io/qant_native_computing_toolkit/)
-
-## Examples
-
-A collection of examples can be found in this separate [repo](https://github.com/Q-ANT-GmbH/qant_native_computing_toolkit_examples).
-
-## Community
-
-Please join us in the [Discussions](https://github.com/Q-ANT-GmbH/qant_native_computing_toolkit/discussions/) section of this repo for announcements and Q&A.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for bug reports, feature requests, the PR process, and how to build and test the project.
+- **Real & verified today:** C11 `abi/qant_b8g_abi.h` layout (`_Static_assert` verified), zero-copy `QantTensorView`, all 8 CPU reference operators in `src-ts/ops.mts`, and capability-gated `SharedArrayBuffer` ring client (`cpu-sim`).
+- **Pending vendor hardware plugin:** Connecting real `gen2`/`gen2p` photonic hardware requires a closed-source leaf plugin implementing `abi/qant_b8g_abi.h`. Upstream Rust files under `src/` are retained for reference.

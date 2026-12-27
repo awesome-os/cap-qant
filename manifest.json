@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.awesome-os.cap-qant",
+  "name": "Awesome-OS Q.ANT NPU Capability (B8G ABI)",
+  "version": "2.5.1-b8g.0",
+  "license": "Apache-2.0",
+  "author": "awesome-os (forked from Q-ANT-GmbH/qant_native_computing_toolkit)",
+  "description": "Zero-dependency TypeScript tensor ops & B8G ring ABI (0x31473842, 64/64/32) replacing upstream ADR-0002 Rust->C cdylib->Rust detour, DLPack, Python, NumPy, and PyO3.",
+  "kinds": [
+    "driver-abi",
+    "compute",
+    "library"
+  ],
+  "isolation": "leaf-driver",
+  "zone": "runtime",
+  "plane": "driver",
+  "specialize": true,
+  "defaultProfile": "node(v24-sab-ring)-host-universal",
+  "provides": [
+    "qant.createRingClient",
+    "qant.createTensorView",
+    "qant.biasAdd",
+    "qant.linear",
+    "qant.relu",
+    "qant.layerNorm",
+    "qant.maxPool2d",
+    "qant.dft1d"
+  ],
+  "requires": [],
+  "entryPoints": {
+    "main": "src-ts/index.mts",
+    "capability": "src-ts/capability.mts",
+    "abi": "abi/qant_b8g_abi.h"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@awesome-os/cap-qant",
+  "version": "2.5.1-b8g.0",
+  "type": "module",
+  "description": "Zero-dependency Awesome-OS B8G microkernel ABI & TypeScript rewrite of Q.ANT Native Computing Toolkit (zero Python, zero NumPy, zero PyO3, zero DLPack detour).",
+  "exports": {
+    ".": "./src-ts/index.mts",
+    "./capability": "./src-ts/capability.mts",
+    "./tensor": "./src-ts/tensor.mts",
+    "./ops": "./src-ts/ops.mts",
+    "./ring-client": "./src-ts/ring-client.mts"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "Apache-2.0"
+}
