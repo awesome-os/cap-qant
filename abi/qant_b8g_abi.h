@@ -53,12 +53,46 @@ extern "C" {
 #define QANT_OP_NORM            0x0106u
 #define QANT_OP_POOLING         0x0107u
 #define QANT_OP_DFT             0x0108u
+#define QANT_OP_SCALED_PERIODIC_NL 0x0109u
+
+/* Device capability enum mirroring upstream QantDeviceCapability (dto.rs) */
+#define QANT_DEV_CAP_MUL          (1u << 0)
+#define QANT_DEV_CAP_NON_LIN      (1u << 1)
+#define QANT_DEV_CAP_DFT          (1u << 2)
+#define QANT_DEV_CAP_MEM_HANDLING (1u << 3)
 
 /* Tensor element dtypes (replaces DLPack DLDataType + NumPy dtype) */
 #define QANT_DTYPE_F32          1u
 #define QANT_DTYPE_F16          2u
 #define QANT_DTYPE_F64          3u
 #define QANT_DTYPE_I32          4u
+#define QANT_DTYPE_BF16         5u /* Real Gen2 / Gen2+ hardware dtype */
+
+/* Telemetry structs mirroring upstream dto.rs (#[repr(C)]) */
+typedef struct QantPerformanceCounterInfo {
+  double timebased_counter; /* seconds since last reset */
+  double stalling_counter;  /* idle/stalling seconds */
+} QantPerformanceCounterInfo;
+
+typedef struct QantSensorInfo {
+  double temp_pd1;
+  double temp_pd2;
+  double temp_pd3;
+  double temp_dac_1;
+  double temp_dac_2;
+  double voltage_1v8;
+  double voltage_3v3;
+  double voltage_6v0_1;
+  double voltage_6v0_2;
+  double voltage_6v2;
+  double voltage_6v5;
+  double voltage_8v0_1;
+  double voltage_8v0_2;
+  double voltage_12v;
+  double voltage_12v5;
+  double voltage_n12v5;
+  double current_12v;
+} QantSensorInfo;
 
 typedef struct QantRingHeader {
   uint32_t abi_magic;
@@ -105,6 +139,8 @@ typedef struct QantCqEntry {
 _Static_assert(sizeof(QantRingHeader) == QANT_RING_HEADER_BYTES, "QantRingHeader must be 64B");
 _Static_assert(sizeof(QantSqEntry) == QANT_SQ_ENTRY_BYTES, "QantSqEntry must be 64B");
 _Static_assert(sizeof(QantCqEntry) == QANT_CQ_ENTRY_BYTES, "QantCqEntry must be 32B");
+_Static_assert(sizeof(QantPerformanceCounterInfo) == 16u, "QantPerformanceCounterInfo must be 16B");
+_Static_assert(sizeof(QantSensorInfo) == 136u, "QantSensorInfo must be 136B (17 doubles)");
 #endif
 
 #ifdef __cplusplus

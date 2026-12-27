@@ -5,7 +5,15 @@
  * `norm`, `pooling`, `dft`). Operates directly over zero-copy `QantTensorView`
  * buffers — zero Python, zero NumPy, zero Torch.
  */
-import { asFloat32Array, createFloat32Tensor, type QantTensorView } from './tensor.mts';
+import {
+  asFloat32Array,
+  asUint16Array,
+  bf16ToF32,
+  createBf16Tensor,
+  createFloat32Tensor,
+  f32ToBf16,
+  type QantTensorView,
+} from './tensor.mts';
 
 export function biasAdd(input: QantTensorView, bias: QantTensorView): QantTensorView {
   const x = asFloat32Array(input);
@@ -143,5 +151,30 @@ export function dft1d(input: QantTensorView): QantTensorView {
     y[k * 2] = re;
     y[k * 2 + 1] = im;
   }
+  return out;
+}
+
+/**
+ * Exact Gen2 photonic nonlinearity mirroring `qant_driver_scaled_periodic_nl_npu`:
+ *   output[i] = cos(u[i]) * v[i]
+ * Supports both `bf16` (native hardware dtype) and `f32`.
+ */
+export function scaledPeriodicNl(uView: QantTensorView, vView: QantTensorView): QantTensorView {
+  if (uView.length !== vView.length) throw new Error('scaledPeriodicNl length mismatch.');
+  if (uView.dtype === 'bf16' && vView.dtype === 'bf16') {
+    const u = asUint16Array(uView);
+    const v = asUint16Array(vView);
+    const out = createBf16Tensor(uView.shape);
+    const y = asUint16Array(out);
+    for (let i = 0; i < u.length; i += 1) {
+      y[i] = f32ToBf16(Math.cos(bf16ToF32(u[i])) * bf16ToF32(v[i]));
+    }
+    return out;
+  }
+  const u = asFloat32Array(uView);
+  const v = asFloat32Array(vView);
+  const out = createFloat32Tensor(uView.shape);
+  const y = asFloat32Array(out);
+  for (let i = 0; i < u.length; i += 1) y[i] = Math.cos(u[i]) * v[i];
   return out;
 }

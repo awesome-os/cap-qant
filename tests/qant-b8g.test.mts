@@ -7,17 +7,22 @@ import {
   QANT_SQ_ENTRY_BYTES,
   QantCapabilityDeniedError,
   asFloat32Array,
+  asUint16Array,
+  bf16ToF32,
   biasAdd,
+  createBf16Tensor,
   createFloat32Tensor,
   createQantRingClient,
   createTensorView,
   dft1d,
   elementwiseAdd,
   elementwiseMul,
+  f32ToBf16,
   layerNorm,
   linear,
   maxPool2d,
   relu,
+  scaledPeriodicNl,
 } from '../src-ts/index.mts';
 import { capabilityManifest, createQantCapability } from '../src-ts/capability.mts';
 
@@ -76,8 +81,24 @@ test('ring client enforces capability gating and reports cpu-sim vs gen2/gen2p',
 
   const denied = createQantRingClient({ backend: 'gen2p', capabilities: ['clock'] });
   assert.equal(denied.info().isSimulated, false);
+  assert.deepEqual(denied.info().deviceCapabilities, ['dft']);
+  assert.equal(sim.info().sensors.tempPd1, 35.0);
+  assert.equal(sim.info().sensors.voltage12v, 12.0);
+  sim.resetPerfCounter();
+  assert.ok(sim.getPerfCounter().timebasedCounter >= 0);
   assert.throws(
     () => denied.submit(0x0102, 1n),
     (err: unknown) => err instanceof QantCapabilityDeniedError && err.capability === 'npu',
   );
+});
+
+test('bf16 conversion and scaledPeriodicNl match Gen2 hardware contract', () => {
+  const encoded = f32ToBf16(1.5);
+  assert.equal(bf16ToF32(encoded), 1.5);
+
+  const u = createBf16Tensor([2], [0, Math.PI]);
+  const v = createBf16Tensor([2], [3, 2]);
+  const out = asUint16Array(scaledPeriodicNl(u, v));
+  assert.ok(Math.abs(bf16ToF32(out[0]) - 3) < 0.05); // cos(0) * 3 = 3
+  assert.ok(Math.abs(bf16ToF32(out[1]) + 2) < 0.05); // cos(pi) * 2 = -2
 });
