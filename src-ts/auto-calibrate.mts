@@ -11,6 +11,7 @@
  * vendor operating limits before driving physical silicon.
  */
 import type { QantSensorInfo } from './ring-client.mts';
+import type { PolicyEnvelope } from './policy-filter.mts';
 import {
   asFloat32Array,
   asUint16Array,
@@ -53,6 +54,29 @@ export const DEFAULT_SAFE_ENVELOPE: QantSafetyEnvelope = {
 export interface SafetyCheckResult {
   readonly safe: boolean;
   readonly violations: readonly string[];
+}
+
+/**
+ * Converts a `QantSafetyEnvelope` (defaulting to `DEFAULT_SAFE_ENVELOPE`) into
+ * a canonical `PolicyEnvelope` for `evaluatePolicyAdmission` / `assertPolicyAdmission`.
+ */
+export function toPolicyEnvelope(
+  envelope: QantSafetyEnvelope = DEFAULT_SAFE_ENVELOPE,
+): PolicyEnvelope {
+  const out: Record<string, { readonly min?: number; readonly max?: number }> = {
+    tempPd1: { max: envelope.maxTempC },
+    tempPd2: { max: envelope.maxTempC },
+    tempPd3: { max: envelope.maxTempC },
+    tempDac1: { max: envelope.maxTempC },
+    tempDac2: { max: envelope.maxTempC },
+    current12v: { min: 0, max: envelope.maxCurrent12vA },
+  };
+  for (const [rail, range] of Object.entries(envelope.rails)) {
+    if (range) {
+      out[rail] = { min: range.min, max: range.max };
+    }
+  }
+  return out;
 }
 
 export function meanPhotodiodeTempC(sensors: QantSensorInfo): number {
